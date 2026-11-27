@@ -27,8 +27,7 @@ struct RootView: View {
                     agenda: models.agenda,
                     profile: models.profile,
                     reminders: models.reminders,
-                    projects: models.projects,
-                    assistant: models.assistant
+                    projects: models.projects
                 ) { tab in
                     selection = tab
                 }
@@ -45,6 +44,10 @@ struct RootView: View {
             Tab("Bienestar", systemImage: "heart.text.square", value: AppTab.wellness) {
                 WellnessView(viewModel: models.wellness)
             }
+        }
+        .overlay {
+            // Choppa flota sobre todas las pestañas (D-032).
+            FloatingChoppa(viewModel: models.assistant)
         }
         .tint(Color.lifeAccent)
         .environment(models.account)

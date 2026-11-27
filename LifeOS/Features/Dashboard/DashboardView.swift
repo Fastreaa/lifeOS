@@ -8,7 +8,6 @@ struct DashboardView: View {
     let profile: ProfileViewModel
     let reminders: RemindersViewModel
     let projects: ProjectsViewModel
-    let assistant: AssistantViewModel
     let onSelectTab: (AppTab) -> Void
 
     @State private var formMode: TaskFormMode?
@@ -136,12 +135,6 @@ struct DashboardView: View {
                     }
                 }
 
-                if !viewModel.isSearching {
-                    Section {
-                        TodayAssistantCard(viewModel: assistant)
-                    }
-                }
-
                 if viewModel.isEmpty {
                     Section("Tareas") {
                         emptyTasksRow
@@ -264,11 +257,6 @@ struct DashboardView: View {
             blockRepository: PreviewTimeBlockRepository()
         ),
         projects: ProjectsViewModel(repository: PreviewProjectRepository(), taskRepository: PreviewTaskRepository()),
-        assistant: AssistantViewModel(service: UnconfiguredAssistantService()) { _ in
-            AssistantContextBuilder.make(pendingTasks: [], todayBlocks: [], dayWindow: DayPlan.defaultWindow,
-                                         habitsToday: [], wellnessToday: nil, includeWellness: false,
-                                         now: .now, calendar: .current)
-        },
         onSelectTab: { _ in }
     )
 }
@@ -286,11 +274,6 @@ struct DashboardView: View {
             blockRepository: PreviewTimeBlockRepository()
         ),
         projects: ProjectsViewModel(repository: PreviewProjectRepository(), taskRepository: PreviewTaskRepository()),
-        assistant: AssistantViewModel(service: UnconfiguredAssistantService()) { _ in
-            AssistantContextBuilder.make(pendingTasks: [], todayBlocks: [], dayWindow: DayPlan.defaultWindow,
-                                         habitsToday: [], wellnessToday: nil, includeWellness: false,
-                                         now: .now, calendar: .current)
-        },
         onSelectTab: { _ in }
     )
 }

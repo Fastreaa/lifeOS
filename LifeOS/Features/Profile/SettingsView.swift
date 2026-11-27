@@ -45,6 +45,8 @@ struct SettingsView: View {
 
                 RemindersSection(viewModel: reminders)
 
+                ChoppaSettingsSection()
+
                 Section {
                     Label("Tus datos se guardan solo en este iPhone.", systemImage: "lock.shield")
                 } header: {

@@ -387,3 +387,40 @@ Formato: contexto → decisión → consecuencias. Solo decisiones confirmadas.
 - iOS no permite elementos flotantes fuera de la app; fuera de ella se
   valorarán un widget de pantalla de inicio o una Actividad en vivo.
 - Respetará "Reducir movimiento", tendrá etiqueta de VoiceOver y se podrá ocultar.
+
+## D-032 · Choppa, el espíritu de luz (paso 08.1)
+- El asistente se llama **Choppa** y vive como un avatar flotante sobre todas
+  las pestañas: un espíritu de luz original dibujado con SwiftUI (degradados
+  radiales, núcleo, borde de luz y reflejo para simular volumen).
+- Estados: tranquilo (respira), pensando (su luz gira), contento (al terminar
+  un resumen o añadir un plan) y con sueño (de 23:00 a 6:00). Nunca triste ni
+  enfadado, coherente con el tono sin culpa de LifeOS.
+- Se arrastra y se acomoda en la esquina más cercana, que se recuerda. Las
+  esquinas dejan libres el título y la barra de pestañas.
+- Al tocarlo abre su panel (resumen y plan). Sustituye a la tarjeta del
+  dashboard; el resumen ya no se corta (sin selección de texto en la lista).
+- No aparece sin cuenta configurada ni en las pruebas de interfaz. Se puede
+  ocultar en Ajustes → Asistente. Respeta "Reducir movimiento" y tiene
+  etiqueta de VoiceOver.
+- Siguiente (08.2): conversación con Choppa, especializado en LifeOS. Podrá
+  proponer crear tareas, planificar bloques, marcar hábitos y registrar el
+  check-in, siempre con confirmación. La conversación se guarda solo en el
+  iPhone hasta que el usuario la borre.
+
+## D-033 · Choppa es un osito (paso 08.1.3)
+- Choppa pasa de espíritu de luz a un **osito café chocolate con gorrito de
+  lana turquesa** (el color de LifeOS), con puño de lana a rayas y pompón crema.
+  Diseño original: no se basa en ningún personaje existente.
+- Sin halo ni brillo: volumen suave con degradados y contorno de caricatura.
+- Ojos con parte blanca fija y pupila que se mueve dentro (la mirada nunca
+  desplaza el ojo completo).
+- Estados: tranquilo (respira, inclina la cabeza, mece el pompón), pensando
+  (tres puntitos y mirada hacia arriba), contento (ojos sonrientes y boca
+  abierta) y con sueño (ojos cerrados y una "z").
+- `ChoppaAvatarView` sustituye a `LightSpiritView`; el resto (arrastre,
+  esquinas, panel, ajustes) no cambia.
+
+## D-034 · Choppa vuelve a ser el espíritu de luz (paso 08.1.5)
+- Tras probar el osito en dos estilos, se vuelve al diseño inicial de D-032:
+  el espíritu de luz turquesa con carita sonriente. D-033 queda sin efecto.
+- `LightSpiritView` vuelve a ser la vista del avatar; `ChoppaAvatarView` se retira.
