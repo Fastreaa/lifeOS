@@ -6,6 +6,7 @@ struct SettingsView: View {
     let reminders: RemindersViewModel
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(AccountViewModel.self) private var account
     @State private var draft: ProfileDraft
     @State private var errorMessage: String?
 
@@ -40,6 +41,8 @@ struct SettingsView: View {
                     }
                 }
 
+                AccountSection(viewModel: account)
+
                 RemindersSection(viewModel: reminders)
 
                 Section {
@@ -47,7 +50,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Privacidad")
                 } footer: {
-                    Text("Por ahora LifeOS no sincroniza ni envía nada a internet.")
+                    Text("Si inicias sesión, tus tareas, proyectos y perfil se guardan también en tu cuenta, protegidos para que solo tú puedas verlos. Hábitos, agenda y bienestar siguen solo en este iPhone.")
                 }
 
                 Section("Acerca de") {

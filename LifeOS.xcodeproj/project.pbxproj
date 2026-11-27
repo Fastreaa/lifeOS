@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		7F709AA030A5478E007ABCB9 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = 7F709A9F30A5478E007ABCB9 /* Supabase */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXContainerItemProxy section */
 		7F3DFFD8309D536300425954 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -66,6 +70,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				7F709AA030A5478E007ABCB9 /* Supabase in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -158,6 +163,7 @@
 			);
 			name = LifeOS;
 			packageProductDependencies = (
+				7F709A9F30A5478E007ABCB9 /* Supabase */,
 			);
 			productName = LifeOS;
 			productReference = 7FA83BF6309D4A2300DF2ED4 /* LifeOS.app */;
@@ -195,6 +201,9 @@
 			);
 			mainGroup = 7FA83BED309D4A2300DF2ED4;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				7F709A9E30A5478E007ABCB9 /* XCRemoteSwiftPackageReference "supabase-swift" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 7FA83BF7309D4A2300DF2ED4 /* Products */;
 			projectDirPath = "";
@@ -568,6 +577,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		7F709A9E30A5478E007ABCB9 /* XCRemoteSwiftPackageReference "supabase-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/supabase/supabase-swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.5.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		7F709A9F30A5478E007ABCB9 /* Supabase */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7F709A9E30A5478E007ABCB9 /* XCRemoteSwiftPackageReference "supabase-swift" */;
+			productName = Supabase;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 7FA83BEE309D4A2300DF2ED4 /* Project object */;
 }

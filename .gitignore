@@ -12,6 +12,9 @@ Secrets.xcconfig
 .env
 .env.*
 
+# Configuración de Supabase de la app (URL y clave pública): ver D-025
+LifeOS/Resources/Supabase.plist
+
 # Supabase CLI (etapa 03)
 supabase/.temp/
 supabase/.branches/

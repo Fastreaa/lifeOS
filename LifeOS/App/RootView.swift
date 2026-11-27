@@ -27,7 +27,8 @@ struct RootView: View {
                     agenda: models.agenda,
                     profile: models.profile,
                     reminders: models.reminders,
-                    projects: models.projects
+                    projects: models.projects,
+                    assistant: models.assistant
                 ) { tab in
                     selection = tab
                 }
@@ -46,15 +47,29 @@ struct RootView: View {
             }
         }
         .tint(Color.lifeAccent)
+        .environment(models.account)
+        .environment(models.sync)
         .task {
             models.profile.load()
             await models.reminders.load()
+            await models.account.load()
         }
         .onChange(of: scenePhase) { _, phase in
             // Al volver a la app: releer el permiso (pudo cambiar en los
             // Ajustes del iPhone) y recalcular los avisos.
             if phase == .active {
                 Task { await models.reminders.load() }
+                Task { await models.sync.syncNow() }
+            } else if phase == .background {
+                // Intento de subir los últimos cambios. Puede no terminar si
+                // iOS suspende la app; en ese caso se suben la próxima vez.
+                Task { await models.sync.syncNow() }
+            }
+        }
+        .onChange(of: models.account.phase) { _, phase in
+            // Al iniciar sesión (o restaurarse la sesión al abrir), sincronizar.
+            if case .signedIn = phase {
+                Task { await models.sync.syncNow() }
             }
         }
         .onChange(of: models.agenda.todayBlocks) {

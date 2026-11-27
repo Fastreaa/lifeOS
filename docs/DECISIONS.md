@@ -278,3 +278,112 @@ Formato: contexto → decisión → consecuencias. Solo decisiones confirmadas.
 - Los límites de longitud del servidor son más amplios que los de la app:
   son una red de seguridad, no las reglas de negocio.
 - RLS se comprueba con `supabase/tests/` antes de conectar la app.
+
+## D-025 · Configuración de Supabase e inicio de sesión
+- La URL y la clave PÚBLICA de Supabase se guardan en
+  `LifeOS/Resources/Supabase.plist`, creado por `scripts/configurar_supabase.sh`
+  e ignorado por Git. Se descartó `Secrets.xcconfig` porque conectarlo exige
+  modificar el archivo del proyecto de Xcode. Sin ese archivo, la app
+  funciona en modo solo local.
+- El script y la app rechazan claves secretas (`sb_secret_…` o un JWT con
+  rol `service_role`).
+- Se usa el producto `Supabase` completo del SDK (no los módulos sueltos):
+  su API es la documentada y estable. Actualiza D-023. Sigue aislado: solo
+  `SupabaseAuthService` lo importa.
+- `AuthService` es el contrato; `UnconfiguredAuthService` se usa sin
+  configuración y en pruebas de interfaz (nunca se conectan a Supabase).
+- La sesión la guarda el SDK en el Llavero y se restaura al abrir la app.
+- `AccountViewModel` se inyecta con `.environment` para que Ajustes lo use
+  sin pasarlo por todas las vistas intermedias.
+- Iniciar sesión todavía no sincroniza datos: eso es el paso 03.3.
+
+## D-026 · Correo y contraseña en lugar de código por correo
+- Contexto: en el plan gratuito, Supabase no permite editar las plantillas de
+  correo sin un servidor SMTP propio, y la plantilla por defecto solo trae un
+  enlace (no el código). Configurar SMTP añadía otra cuenta externa.
+- Decisión: inicio de sesión con correo y contraseña, con **Confirm email**
+  desactivado en Supabase. LifeOS no envía ningún correo. Sustituye la parte
+  de autenticación de D-023.
+- Contraseña de al menos 8 caracteres al crear la cuenta. LifeOS nunca la
+  guarda: la envía a Supabase, que la almacena cifrada; la sesión vive en el
+  Llavero (SDK).
+- Consecuencia: Supabase no comprueba que el correo pertenezca al usuario.
+  Aceptable para uso personal; con más usuarios habría que configurar SMTP y
+  reactivar la confirmación.
+- Si Supabase sigue pidiendo confirmación, la app lo detecta (registro sin
+  sesión) y explica qué interruptor desactivar.
+
+## D-027 · Sincronización v1
+- Alcance: tareas, proyectos y perfil. Hábitos, agenda y bienestar después.
+- Capa Application: `SyncEngine` coordina subir y bajar con protocolos
+  (`LocalSyncStore`, `RemoteSyncGateway`, `SyncStateStore`). No conoce
+  Supabase ni SwiftData; se prueba con un servidor falso.
+- Subir: se envía lo modificado (borrados incluidos) después del inicio de la
+  última subida correcta. Primero proyectos, luego tareas (clave foránea),
+  luego perfil. `upsert` por id: repetir una subida no duplica nada.
+- Bajar: se pide lo que tiene `server_updated_at` posterior al cursor de cada
+  tabla (marca del servidor, no del reloj del iPhone), por páginas de 500.
+- Conflictos: gana el `updated_at` más reciente, con 1 ms de tolerancia (Postgres
+  guarda microsegundos). Lo que acabamos de subir vuelve igual y no se aplica.
+- Una fila remota que no cumple las reglas del dominio se omite sin detener
+  la sincronización.
+- El progreso (`SyncState`) se guarda por usuario en `UserDefaults`.
+- Cuándo: al restaurar o iniciar sesión, al volver a la app, al pasarla a
+  segundo plano (sin garantía de terminar) y con "Sincronizar ahora".
+  Una sola sincronización a la vez.
+- Un único `SupabaseClient` compartido por autenticación y sincronización
+  (`CloudServices`). Los archivos que importan Supabase están todos en
+  `Infrastructure/Supabase`.
+- Límites conocidos: depende de relojes bien ajustados; una cuenta por
+  dispositivo; la subida al pasar a segundo plano puede no completarse.
+
+## D-028 · Datos que ve el asistente de IA
+- Se envía solo lo necesario para planificar el día: tareas pendientes (título,
+  prioridad, duración estimada, si vencen hoy o están atrasadas), bloques de
+  hoy, horario y tiempo libre, y hábitos de hoy (cuántos tocan, cuántos hechos
+  y nombres de los pendientes).
+- Energía, ánimo y estrés (1–5) solo si el usuario activa "Compartir mi
+  bienestar"; desactivado por defecto y guardado en el dispositivo.
+- Las notas (de tareas y del check-in) nunca se envían: `AssistantContext` no
+  tiene ningún campo para ellas, así que no pueden enviarse por accidente.
+- Límites: 30 tareas, 30 bloques, 15 hábitos pendientes por consulta.
+
+## D-029 · Edge Function del asistente
+- `supabase/functions/assistant`: verifica el JWT del usuario, valida y recorta
+  el contexto (descarta campos desconocidos), descuenta una consulta y llama a
+  la API de Claude con la clave guardada como secreto `ANTHROPIC_API_KEY`.
+- Límite de 20 consultas por usuario y día (UTC) con `assistant_usage` y la
+  función SQL `consume_assistant_quota()` (security definer; la tabla no es
+  accesible directamente). La consulta se descuenta antes de llamar a Claude:
+  si la IA falla, cuenta igual (evita reintentos que generen costo).
+- Modelo por defecto `claude-haiku-5-5` (económico), cambiable con el secreto
+  `ANTHROPIC_MODEL`; respuesta limitada a 500 tokens; tiempo máximo 25 s.
+- Ni la app ni la función registran datos del usuario ni la respuesta: solo
+  códigos de estado.
+- El resumen se muestra con el aviso "Generado por IA: puede equivocarse. No
+  es consejo médico." Las propuestas de plan con confirmación llegan en 03.5.
+
+## D-030 · Propuestas de plan del asistente
+- Acción `plan_day` de la Edge Function: Claude responde con una herramienta
+  obligatoria (`propose_plan`), así la salida siempre tiene forma de datos.
+  La función descarta propuestas mal formadas o con tareas inexistentes.
+- Las tareas se nombran con referencias cortas ("t1", "t2"…) válidas solo para
+  esa consulta; los identificadores reales no salen del iPhone.
+- La IA sugiere; la app decide: `PlanProposalValidator` revisa cada propuesta
+  con las reglas de la agenda (dentro del horario, no en el pasado, sin
+  cruzarse con bloques ni con otras propuestas, una propuesta por tarea, al
+  menos 5 minutos) y explica por qué una no es aplicable.
+- Nada se añade sin confirmación: las válidas empiezan marcadas y el usuario
+  elige. Justo antes de añadir se vuelven a comprobar con la agenda actual.
+- Los bloques creados son normales: se editan o borran como cualquier otro.
+- Resumen y plan comparten el límite de 20 consultas diarias.
+
+## D-031 · Avatar del asistente (planificado)
+- El asistente tendrá un avatar flotante dentro de la app: un espíritu de luz
+  original dibujado con SwiftUI (degradados, brillo y animaciones según su
+  estado), arrastrable a cualquier esquina, que abre el asistente al tocarlo.
+- Se construirá detrás de una vista intercambiable, para poder sustituirlo más
+  adelante por un modelo 3D real (`.usdz` con RealityKit).
+- iOS no permite elementos flotantes fuera de la app; fuera de ella se
+  valorarán un widget de pantalla de inicio o una Actividad en vivo.
+- Respetará "Reducir movimiento", tendrá etiqueta de VoiceOver y se podrá ocultar.

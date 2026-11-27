@@ -45,7 +45,9 @@ enum AppStartup {
             let models = AppModels(
                 dependencies: dependencies,
                 suppressesOnboarding: suppressesOnboarding,
-                usesSystemNotifications: !inMemory
+                usesSystemNotifications: !inMemory,
+                // En pruebas de interfaz, nunca conectar con Supabase.
+                usesCloud: !inMemory
             )
             return .ready(dependencies, models)
         } catch {

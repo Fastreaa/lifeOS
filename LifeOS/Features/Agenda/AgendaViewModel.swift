@@ -113,6 +113,15 @@ final class AgendaViewModel {
         load()
     }
 
+    /// Guarda bloques ya validados, por ejemplo las propuestas del asistente
+    /// que el usuario confirmó (D-030).
+    func addBlocks(_ newBlocks: [TimeBlock]) throws {
+        for block in newBlocks {
+            try repository.save(block)
+        }
+        load()
+    }
+
     func delete(_ block: TimeBlock) {
         var updated = block
         updated.markDeleted(at: now())
