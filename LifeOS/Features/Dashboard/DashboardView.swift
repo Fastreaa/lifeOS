@@ -9,57 +9,118 @@ struct DashboardView: View {
     let reminders: RemindersViewModel
     let projects: ProjectsViewModel
     let onSelectTab: (AppTab) -> Void
+    /// Abre el panel de Choppa. `nil` si el asistente no está disponible.
+    var onAskChoppa: (() -> Void)? = nil
 
     @State private var formMode: TaskFormMode?
-    @State private var isShowingCompleted = false
+    @State private var blockFormMode: BlockFormMode?
+    @State private var habitFormMode: HabitFormMode?
+    @State private var celebration: Celebration?
+    @State private var celebrationCount = 0
     @State private var checkInSheet: CheckInSheet?
     @State private var isShowingSettings = false
     @Environment(\.scenePhase) private var scenePhase
 
+    // El cuerpo se divide en piezas pequeñas: una sola cadena con todos los
+    // modificadores es demasiado para el compilador ("unable to type-check
+    // this expression in reasonable time").
     var body: some View {
         NavigationStack {
-            TimelineView(.everyMinute) { context in
-                content(at: context.date)
-                    .navigationTitle(title(at: context.date))
-                    // El título se muestra dentro de la página, en serif (D-036).
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .principal) {
-                            Text(verbatim: "")
-                        }
-                    }
+            withLifecycle(withSheets(withForms(withCelebration(page))))
+                .toolbar { toolbarItems }
+        }
+    }
+
+    /// La página con su búsqueda y el aviso de deshacer.
+    private var page: some View {
+        TimelineView(.everyMinute) { context in
+            content(at: context.date)
+                .navigationTitle(title(at: context.date))
+        }
+        .searchable(text: $viewModel.searchText, prompt: Text("Buscar tareas"))
+        .safeAreaInset(edge: .bottom) {
+            undoBanner
+        }
+        .animation(.default, value: viewModel.recentlyDeleted?.id)
+    }
+
+    @ToolbarContentBuilder
+    private var toolbarItems: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                isShowingSettings = true
+            } label: {
+                Label("Ajustes", systemImage: "gearshape")
             }
-            .searchable(text: $viewModel.searchText, prompt: Text("Buscar tareas"))
-            .safeAreaInset(edge: .bottom) {
-                undoBanner
+            .accessibilityIdentifier("dashboard.settings")
+        }
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                formMode = .create
+            } label: {
+                Label("Nueva tarea", systemImage: "plus")
             }
-            .animation(.default, value: viewModel.recentlyDeleted?.id)
+            .accessibilityIdentifier("dashboard.addTask")
+        }
+    }
+
+    /// Vibración y mensaje breve al completar tareas o hábitos (D-038).
+    private func withCelebration<Content: View>(_ content: Content) -> some View {
+        content
             .sensoryFeedback(.success, trigger: viewModel.completedTasks.count) { old, new in
                 new > old
             }
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button {
-                        isShowingSettings = true
-                    } label: {
-                        Label("Ajustes", systemImage: "gearshape")
-                    }
-                    .accessibilityIdentifier("dashboard.settings")
-                }
-                ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        formMode = .create
-                    } label: {
-                        Label("Nueva tarea", systemImage: "plus")
-                    }
-                    .accessibilityIdentifier("dashboard.addTask")
-                }
+            .sensoryFeedback(.success, trigger: habits.completedTodayCount) { old, new in
+                new > old
             }
+            .onChange(of: viewModel.completedTasks.count) { old, new in
+                if new > old { celebrate() }
+            }
+            .onChange(of: habits.completedTodayCount) { old, new in
+                if new > old { celebrate() }
+            }
+            .overlay(alignment: .top) {
+                celebrationToast
+            }
+            .animation(.spring(response: 0.4, dampingFraction: 0.8), value: celebration)
+            .task(id: celebration?.id) {
+                await autoDismissCelebration()
+            }
+    }
+
+    @ViewBuilder
+    private var celebrationToast: some View {
+        if let celebration {
+            CelebrationToast(celebration: celebration)
+                .transition(.move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    /// Formularios de creación: tarea, bloque y hábito.
+    private func withForms<Content: View>(_ content: Content) -> some View {
+        content
             .sheet(item: $formMode) { mode in
                 TaskFormView(mode: mode, projects: projects.projects) { draft in
                     try save(draft, mode: mode)
                 }
             }
+            .sheet(item: $blockFormMode) { mode in
+                BlockFormView(mode: mode) { draft in
+                    // Desde Hoy, el bloque siempre es para hoy.
+                    agenda.showToday()
+                    try agenda.create(draft)
+                }
+            }
+            .sheet(item: $habitFormMode) { mode in
+                HabitFormView(mode: mode) { draft in
+                    try habits.create(draft)
+                }
+            }
+    }
+
+    /// Ajustes, check-in y avisos de error.
+    private func withSheets<Content: View>(_ content: Content) -> some View {
+        content
             .sheet(isPresented: $isShowingSettings) {
                 SettingsView(viewModel: profile, reminders: reminders)
             }
@@ -73,6 +134,11 @@ struct DashboardView: View {
             } message: {
                 Text(viewModel.errorMessage ?? "")
             }
+    }
+
+    /// Carga al aparecer, al volver a la app y el temporizador de deshacer.
+    private func withLifecycle<Content: View>(_ content: Content) -> some View {
+        content
             .task {
                 loadAll()
             }
@@ -84,7 +150,6 @@ struct DashboardView: View {
                     loadAll()
                 }
             }
-        }
     }
 
     /// "Buenas tardes" o "Buenas tardes, Ana" si el usuario dio su nombre.
@@ -104,7 +169,7 @@ struct DashboardView: View {
         projects.load()
     }
 
-    // MARK: - Contenido (página del día, D-036)
+    // MARK: - Contenido
 
     @ViewBuilder
     private func content(at date: Date) -> some View {
@@ -113,121 +178,126 @@ struct DashboardView: View {
         } else {
             List {
                 if !viewModel.isSearching {
-                    PageTitle(
-                        title: title(at: date),
-                        subtitle: Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                    )
-                    .pageRow()
-                    DaySummaryView(summary: viewModel.summary(at: date))
-                        .pageRow()
+                    Section {
+                        QuickActionsRow(actions: quickActions)
+                            .listRowBackground(Color.clear)
+                            .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    } header: {
+                        Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    }
+                    Section {
+                        focusCard(at: date)
+                    }
+                    // Las tarjetas cambian de orden según la hora (D-038).
+                    ForEach(DashboardLayout.order(for: DayPeriod(date: date)), id: \.self) { card in
+                        Section {
+                            cardView(card, at: date)
+                        }
+                    }
                 }
 
-                tasksSection
-
-                if !viewModel.isSearching {
-                    agendaSection(at: date)
-                    habitsSection
-                    wellnessSection
+                if viewModel.isEmpty {
+                    Section("Tareas") {
+                        emptyTasksRow
+                    }
+                } else {
+                    if !viewModel.visiblePendingTasks.isEmpty {
+                        Section("Pendientes") {
+                            ForEach(viewModel.visiblePendingTasks) { task in
+                                row(for: task)
+                            }
+                        }
+                    }
+                    if !viewModel.visibleCompletedTasks.isEmpty {
+                        Section("Completadas") {
+                            ForEach(viewModel.visibleCompletedTasks) { task in
+                                row(for: task)
+                            }
+                        }
+                    }
                 }
             }
-            .listStyle(.plain)
             .accessibilityIdentifier("dashboard.taskList")
         }
     }
 
     @ViewBuilder
-    private var tasksSection: some View {
-        PageSectionHeader("Tareas", emoji: "✅") {
-            if !viewModel.pendingTasks.isEmpty {
-                Text("\(viewModel.pendingTasks.count)")
+    private func cardView(_ card: DashboardCard, at date: Date) -> some View {
+        switch card {
+        case .tasks:
+            TodayTasksCard(summary: viewModel.summary(at: date))
+        case .agenda:
+            TodayAgendaCard(
+                viewModel: agenda,
+                taskMinutes: viewModel.summary(at: date).estimatedMinutesDueToday,
+                now: date
+            ) {
+                onSelectTab(.agenda)
+            }
+        case .habits:
+            TodayHabitsCard(viewModel: habits) {
+                onSelectTab(.habits)
+            }
+        case .wellness:
+            TodayWellnessCard(viewModel: wellness) {
+                openCheckIn()
             }
         }
-        .pageRow()
+    }
 
-        if viewModel.isEmpty {
-            emptyTasksRow
-                .pageRow()
-        } else {
-            ForEach(viewModel.visiblePendingTasks) { task in
-                row(for: task)
-                    .pageRow()
-            }
-            if !viewModel.visibleCompletedTasks.isEmpty {
-                DisclosureGroup(isExpanded: completedExpanded) {
-                    ForEach(viewModel.visibleCompletedTasks) { task in
-                        row(for: task)
-                            .pageRow()
-                    }
-                } label: {
-                    Text("Completadas (\(viewModel.visibleCompletedTasks.count))")
-                        .font(.subheadline)
-                        .foregroundStyle(Color.secondary)
-                }
-                .pageRow()
-            }
-        }
+    // MARK: - Acciones rápidas y "Ahora toca" (D-038)
 
-        if !viewModel.isSearching {
-            AddRowButton(title: "Nueva tarea") {
+    private var quickActions: [QuickAction] {
+        var actions = [
+            QuickAction(id: "task", title: "Tarea", systemImage: "checklist", tint: .lifeTasks) {
                 formMode = .create
+            },
+            QuickAction(id: "block", title: "Bloque", systemImage: "calendar.badge.plus", tint: .lifeAccent) {
+                blockFormMode = .create
+            },
+            QuickAction(id: "habit", title: "Hábito", systemImage: "repeat", tint: .lifeHabits) {
+                habitFormMode = .create
+            },
+            QuickAction(id: "checkIn", title: "Check-in", systemImage: "heart.text.square", tint: .lifeWellness) {
+                openCheckIn()
             }
-            .accessibilityIdentifier("dashboard.addTaskInline")
-            .pageRow()
+        ]
+        if let onAskChoppa {
+            actions.append(
+                QuickAction(id: "choppa", title: "Choppa", systemImage: "sparkles", tint: .lifeAccent, action: onAskChoppa)
+            )
         }
+        return actions
     }
 
-    /// Al buscar, las completadas se muestran siempre.
-    private var completedExpanded: Binding<Bool> {
-        Binding(
-            get: { isShowingCompleted || viewModel.isSearching },
-            set: { isShowingCompleted = $0 }
+    @ViewBuilder
+    private func focusCard(at date: Date) -> some View {
+        let item = FocusPlanner.suggest(
+            blocks: agenda.todayBlocks,
+            pendingTasks: viewModel.pendingTasks,
+            habitsToday: habits.todayItems,
+            hasCheckInToday: wellness.todayCheckIn != nil,
+            now: date,
+            calendar: .current
         )
-    }
-
-    @ViewBuilder
-    private func agendaSection(at date: Date) -> some View {
-        PageSectionHeader("Agenda", emoji: "🗓️") {
-            Button("Ver") { onSelectTab(.agenda) }
-                .buttonStyle(.borderless)
-                .accessibilityIdentifier("dashboard.openAgenda")
+        switch item {
+        case .currentBlock, .nextBlock:
+            FocusCard(item: item, primaryTitle: "Ver agenda") { onSelectTab(.agenda) }
+        case .checkIn:
+            FocusCard(item: item, primaryTitle: "Registrar") { openCheckIn() }
+        case .task(let task, _):
+            FocusCard(
+                item: item,
+                primaryTitle: "Hecho",
+                onPrimary: { viewModel.toggleCompletion(of: task) },
+                secondaryTitle: "Abrir",
+                onSecondary: { formMode = .edit(task) }
+            )
+        case .habit(let overview):
+            FocusCard(item: item, primaryTitle: "Marcar como hecho") { habits.toggleToday(overview.habit) }
+        case .allDone:
+            FocusCard(item: item, primaryTitle: "Añadir una tarea") { formMode = .create }
         }
-        .pageRow()
-        TodayAgendaCard(
-            viewModel: agenda,
-            taskMinutes: viewModel.summary(at: date).estimatedMinutesDueToday,
-            now: date
-        )
-        .pageRow()
-    }
-
-    @ViewBuilder
-    private var habitsSection: some View {
-        PageSectionHeader("Hábitos", emoji: "🔁") {
-            if habits.scheduledTodayCount > 0 {
-                Text("\(habits.completedTodayCount)/\(habits.scheduledTodayCount)")
-                    .monospacedDigit()
-            }
-        }
-        .pageRow()
-        TodayHabitsCard(viewModel: habits) {
-            onSelectTab(.habits)
-        }
-        .pageRow()
-    }
-
-    @ViewBuilder
-    private var wellnessSection: some View {
-        PageSectionHeader("Cómo estás", emoji: "🌿") {
-            if wellness.todayCheckIn != nil {
-                Button("Editar") { openCheckIn() }
-                    .buttonStyle(.borderless)
-            }
-        }
-        .pageRow()
-        TodayWellnessCard(viewModel: wellness) {
-            openCheckIn()
-        }
-        .pageRow()
     }
 
     private func openCheckIn() {
@@ -238,11 +308,42 @@ struct DashboardView: View {
         )
     }
 
+    // MARK: - Celebración
+
+    private func celebrate() {
+        let isDayComplete = viewModel.pendingTasks.isEmpty
+            && habits.completedTodayCount >= habits.scheduledTodayCount
+        celebration = Celebration(text: CelebrationMessages.message(number: celebrationCount, isDayComplete: isDayComplete))
+        celebrationCount += 1
+    }
+
+    /// Oculta el mensaje tras 2 segundos; si llega otro antes, se reinicia.
+    private func autoDismissCelebration() async {
+        guard celebration != nil else { return }
+        do {
+            try await Task.sleep(for: .seconds(2))
+            celebration = nil
+        } catch {
+            // Llegó otro mensaje: no hay nada que hacer.
+        }
+    }
+
     private var emptyTasksRow: some View {
-        Text("Tu día está despejado. Cuando quieras, añade una tarea.")
-            .font(.subheadline)
-            .foregroundStyle(Color.secondary)
-            .accessibilityIdentifier("dashboard.emptyState")
+        HStack(spacing: 12) {
+            Image(systemName: "sun.max")
+                .font(.title2)
+                .foregroundStyle(Color.lifeTasks)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Tu día está despejado")
+                    .font(.headline)
+                Text("Cuando quieras, añade una tarea con el botón +.")
+                    .font(.subheadline)
+                    .foregroundStyle(Color.secondary)
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("dashboard.emptyState")
     }
 
     private func row(for task: TaskItem) -> some View {

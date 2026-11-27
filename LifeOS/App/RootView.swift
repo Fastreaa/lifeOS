@@ -14,6 +14,7 @@ struct RootView: View {
     let models: AppModels
 
     @State private var selection: AppTab = .today
+    @State private var isShowingChoppa = false
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -27,10 +28,10 @@ struct RootView: View {
                     agenda: models.agenda,
                     profile: models.profile,
                     reminders: models.reminders,
-                    projects: models.projects
-                ) { tab in
-                    selection = tab
-                }
+                    projects: models.projects,
+                    onSelectTab: { tab in selection = tab },
+                    onAskChoppa: models.assistant.isAvailable ? { isShowingChoppa = true } : nil
+                )
             }
             Tab("Agenda", systemImage: "calendar", value: AppTab.agenda) {
                 AgendaView(viewModel: models.agenda, taskList: models.taskList)
@@ -47,7 +48,7 @@ struct RootView: View {
         }
         .overlay {
             // Choppa flota sobre todas las pestañas (D-032).
-            FloatingChoppa(viewModel: models.assistant, chat: models.chat)
+            FloatingChoppa(viewModel: models.assistant, chat: models.chat, isShowingPanel: $isShowingChoppa)
         }
         .tint(Color.lifeAccent)
         .environment(models.account)

@@ -457,3 +457,27 @@ Formato: contexto → decisión → consecuencias. Solo decisiones confirmadas.
 - Plan: 09.2 emojis como iconos de proyectos y hábitos; 09.3 el mismo estilo en
   el resto de pantallas; 09.4 botón para crear cualquier cosa y secciones de
   Hoy configurables.
+
+## D-037 · Se vuelve al estilo de tarjetas (paso 09.1.1)
+- El estilo de documento de D-036 no convenció: la pantalla Hoy vuelve a sus
+  tarjetas y D-036 queda sin efecto (`DocumentStyle.swift` se retira).
+- Siguiente: mejorar la experiencia de uso (orden, acciones rápidas, botones)
+  manteniendo el estilo visual de tarjetas. Choppa no cambia.
+
+## D-038 · Experiencia de la pantalla Hoy (paso 09.2)
+- Se mantiene el estilo de tarjetas; cambia cómo se usa la pantalla.
+- **Acciones rápidas** bajo la fecha: Tarea, Bloque (siempre para hoy),
+  Hábito, Check-in y Choppa (solo si el asistente está disponible; abre su
+  panel). Botones redondos que se encogen al pulsarlos.
+- **Ahora toca**: una sola sugerencia con un botón grande (`FocusPlanner`,
+  lógica pura). Prioridad: bloque en curso; bloque que empieza en 30 min o
+  menos; de noche, el check-in si falta; tareas que quedaron de antes; tareas
+  que vencen hoy; de noche, hábitos pendientes; tareas de prioridad alta;
+  hábitos; cualquier tarea; y si no queda nada, "Todo en orden".
+- **Tarjetas según la hora** (`DashboardLayout`, con las franjas del saludo):
+  mañana agenda primero; tarde tareas; noche bienestar y hábitos.
+- **Completar se siente bien**: rebote de la casilla, vibración (también en
+  hábitos) y un mensaje breve y positivo que desaparece a los 2 segundos;
+  "¡Día completado!" si ya no queda nada.
+- Choppa no cambia: el estado de su panel pasa a `RootView` para poder abrirlo
+  desde las acciones rápidas.

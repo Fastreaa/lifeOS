@@ -5,12 +5,13 @@ import SwiftUI
 struct FloatingChoppa: View {
     @Bindable var viewModel: AssistantViewModel
     let chat: ChatViewModel
+    /// Lo comparte la pantalla Hoy para abrir el panel desde sus acciones rápidas.
+    @Binding var isShowingPanel: Bool
 
     @AppStorage(ChoppaSettings.isVisibleKey) private var isVisible = true
     @AppStorage(ChoppaSettings.cornerKey) private var cornerName = SpiritCorner.bottomTrailing.rawValue
     @State private var dragOffset: CGSize = .zero
     @State private var isDragging = false
-    @State private var isShowingPanel = false
 
     private let avatarSize: CGFloat = 60
 

@@ -109,9 +109,11 @@ final class ChatViewModel {
         }
     }
 
-    /// Aplica una acción propuesta. Solo se ejecuta una vez.
+    /// Aplica una acción propuesta. Solo se ejecuta una vez: se mira el estado
+    /// guardado, no la copia recibida (un doble toque o una acción ya
+    /// descartada no deben aplicarse).
     func apply(_ item: ChatActionItem, in message: ChatMessage) {
-        guard item.state == .pending else { return }
+        guard state(of: item.id, in: message.id) == .pending else { return }
         let result: ChatActionState
         do {
             result = try perform(item.action)
@@ -122,7 +124,7 @@ final class ChatViewModel {
     }
 
     func dismiss(_ item: ChatActionItem, in message: ChatMessage) {
-        guard item.state == .pending else { return }
+        guard state(of: item.id, in: message.id) == .pending else { return }
         update(item.id, in: message.id, to: .dismissed)
     }
 
@@ -165,6 +167,13 @@ final class ChatViewModel {
             try handlers.checkIn(energy, mood, stress, sleepHours)
             return .applied
         }
+    }
+
+    /// Estado actual de una acción en la conversación.
+    private func state(of itemID: UUID, in messageID: UUID) -> ChatActionState? {
+        messages.first { $0.id == messageID }?
+            .actions.first { $0.id == itemID }?
+            .state
     }
 
     private func update(_ itemID: UUID, in messageID: UUID, to state: ChatActionState) {

@@ -9,8 +9,12 @@ struct TaskRowView: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Button(action: onToggle) {
-                // Casilla cuadrada de documento (D-036).
-                DocumentCheckbox(isChecked: task.isCompleted)
+                Image(systemName: task.isCompleted ? "checkmark.circle.fill" : "circle")
+                    .font(.title3)
+                    .foregroundStyle(task.isCompleted ? Color.lifeTasks : Color.secondary)
+                    .contentTransition(.symbolEffect(.replace))
+                    // Un pequeño rebote al completar (D-038).
+                    .symbolEffect(.bounce, value: task.isCompleted)
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(task.isCompleted ? "Marcar como pendiente" : "Marcar como completada")
