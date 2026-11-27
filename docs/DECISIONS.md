@@ -424,3 +424,36 @@ Formato: contexto → decisión → consecuencias. Solo decisiones confirmadas.
 - Tras probar el osito en dos estilos, se vuelve al diseño inicial de D-032:
   el espíritu de luz turquesa con carita sonriente. D-033 queda sin efecto.
 - `LightSpiritView` vuelve a ser la vista del avatar; `ChoppaAvatarView` se retira.
+
+## D-035 · Conversación con Choppa (paso 08.2)
+- Acción `chat` de la Edge Function: Claude responde con una herramienta
+  obligatoria (`respond`) que trae el texto y hasta 4 acciones propuestas. Su
+  instrucción de sistema lo especializa en LifeOS (funciones de cada pantalla)
+  y en el día del usuario (contexto mínimo de D-028, nunca notas).
+- Acciones posibles: crear tarea, añadir un bloque a la agenda de hoy, marcar un
+  hábito pendiente y registrar el check-in. La función descarta las imposibles
+  (tareas o hábitos inexistentes, horas o niveles inválidos); la app las
+  resuelve (`ChatActionResolver`) y, al aplicar, las valida otra vez con las
+  reglas de siempre (por ejemplo, `PlanProposalValidator` para los bloques).
+- Nada se aplica sin pulsar **Aplicar**, y cada tarjeta se aplica una sola vez.
+  El check-in parte del de hoy si existe, para conservar la nota.
+- Se envían como contexto solo los últimos 12 mensajes (máximo 1000
+  caracteres cada uno). Si el usuario expresa una crisis, Choppa responde con
+  empatía, no propone acciones y recomienda pedir ayuda (911 o Línea de la Vida).
+- La conversación se guarda solo en el iPhone (`FileChatStore`, archivo con
+  protección de datos, máximo 200 mensajes) hasta que el usuario la borra.
+- El límite diario sube de 20 a 50 consultas (cada mensaje cuenta como una).
+
+## D-036 · Estilo de documento (paso 09.1)
+- LifeOS adopta un estilo propio de documento minimalista: cada pantalla es
+  una página con título grande en tipografía serif del sistema (respeta el
+  tamaño de texto del usuario), secciones con emoji y listas limpias en lugar
+  de tarjetas.
+- Piezas comunes en `Core/DesignSystem/DocumentStyle.swift`: `PageTitle`,
+  `PageSectionHeader`, `DocumentCheckbox` (casillas cuadradas), `AddRowButton`
+  ("+ Nueva tarea") y `.pageRow()` (filas sin separador ni fondo).
+- La página Hoy queda: título con saludo y fecha, resumen, Tareas (con
+  "Completadas" plegable y fila para añadir), Agenda, Hábitos y Cómo estás.
+- Plan: 09.2 emojis como iconos de proyectos y hábitos; 09.3 el mismo estilo en
+  el resto de pantallas; 09.4 botón para crear cualquier cosa y secciones de
+  Hoy configurables.

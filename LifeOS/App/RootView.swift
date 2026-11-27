@@ -47,7 +47,7 @@ struct RootView: View {
         }
         .overlay {
             // Choppa flota sobre todas las pestañas (D-032).
-            FloatingChoppa(viewModel: models.assistant)
+            FloatingChoppa(viewModel: models.assistant, chat: models.chat)
         }
         .tint(Color.lifeAccent)
         .environment(models.account)

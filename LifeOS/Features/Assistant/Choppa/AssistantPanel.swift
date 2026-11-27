@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Panel de Choppa: resumen del día y plan sugerido. En el paso 08.2 se
-/// añade la conversación.
+/// Panel de Choppa: conversación, resumen del día y plan sugerido.
 struct AssistantPanel: View {
     @Bindable var viewModel: AssistantViewModel
+    let chat: ChatViewModel
     @Environment(\.dismiss) private var dismiss
     @State private var sheet: PanelSheet?
 
@@ -17,6 +17,18 @@ struct AssistantPanel: View {
         NavigationStack {
             List {
                 header
+
+                Section {
+                    NavigationLink {
+                        ChatView(viewModel: chat)
+                    } label: {
+                        Label("Conversar con \(AssistantPersona.name)", systemImage: "bubble.left.and.text.bubble.right")
+                    }
+                    .disabled(!chat.isAvailable)
+                    .accessibilityIdentifier("choppa.chat")
+                } footer: {
+                    Text("Pídele que cree tareas, organice tu agenda, marque hábitos o registre tu check-in. Nada se aplica sin tu confirmación.")
+                }
 
                 Section {
                     summaryContent
@@ -46,11 +58,6 @@ struct AssistantPanel: View {
                     Text("\(AssistantPersona.name) propone horarios para tus tareas de hoy. Tú decides cuáles se añaden a tu agenda.")
                 }
 
-                Section {
-                    Label("Muy pronto podrás conversar con \(AssistantPersona.name) aquí.",
-                          systemImage: "bubble.left.and.text.bubble.right")
-                        .foregroundStyle(Color.secondary)
-                }
             }
             .navigationTitle(AssistantPersona.name)
             .navigationBarTitleDisplayMode(.inline)

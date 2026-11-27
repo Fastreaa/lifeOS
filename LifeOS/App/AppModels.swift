@@ -13,6 +13,7 @@ struct AppModels {
     let account: AccountViewModel
     let sync: SyncViewModel
     let assistant: AssistantViewModel
+    let chat: ChatViewModel
 
     /// - Parameters:
     ///   - usesSystemNotifications: `false` en pruebas de interfaz: ni diálogo
@@ -68,8 +69,8 @@ struct AppModels {
             projects.load()
             profile.load()
         }
-        assistant = AssistantViewModel(service: cloud.assistant) { [taskList, agenda, habits, wellness] includeWellness in
-            // Contexto mínimo con los datos de este momento (D-028).
+        // Contexto mínimo con los datos de este momento (D-028).
+        let makeSnapshot: (Bool) -> AssistantSnapshot = { [taskList, agenda, habits, wellness] includeWellness in
             AssistantContextBuilder.make(
                 pendingTasks: taskList.pendingTasks,
                 todayBlocks: agenda.todayBlocks,
@@ -80,9 +81,55 @@ struct AppModels {
                 now: .now,
                 calendar: .current
             )
-        } addBlocks: { [agenda] blocks in
+        }
+        let assistant = AssistantViewModel(service: cloud.assistant, makeSnapshot: makeSnapshot) { [agenda] blocks in
             // Propuestas del plan que el usuario confirmó (D-030).
             try agenda.addBlocks(blocks)
         }
+        self.assistant = assistant
+
+        // Acciones del chat: mismas reglas que el resto de la app (D-035).
+        let handlers = ChatActionHandlers(
+            createTask: { [taskList] title, priority, minutes, dueToday in
+                var draft = TaskDraft()
+                draft.title = title
+                draft.priority = priority
+                if let minutes {
+                    draft.hasEstimate = true
+                    draft.estimatedMinutes = minutes
+                }
+                draft.hasDueDate = dueToday
+                try taskList.create(draft)
+            },
+            addBlock: { [agenda] block in
+                try agenda.addBlocks([block])
+            },
+            completeHabit: { [habits] name in
+                guard let item = habits.todayItems.first(where: {
+                    $0.habit.name == name && !$0.progress.isCompletedToday
+                }) else { return false }
+                habits.toggleToday(item.habit)
+                return true
+            },
+            checkIn: { [wellness] energy, mood, stress, sleepHours in
+                // Parte del check-in de hoy si existe: conserva la nota.
+                var draft = wellness.todayCheckIn.map { CheckInDraft(checkIn: $0) } ?? CheckInDraft()
+                draft.energy = energy
+                draft.mood = mood
+                draft.stress = stress
+                if let sleepHours {
+                    draft.hasSleep = true
+                    draft.sleepHours = sleepHours
+                }
+                try wellness.save(draft, for: LocalDay(.now, calendar: .current))
+            }
+        )
+        chat = ChatViewModel(
+            service: cloud.assistant,
+            store: cloud.assistant.isConfigured ? FileChatStore.standard() : InMemoryChatStore(),
+            makeSnapshot: makeSnapshot,
+            includeWellness: { [assistant] in assistant.includeWellness },
+            handlers: handlers
+        )
     }
 }

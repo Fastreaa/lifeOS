@@ -1,22 +1,14 @@
 import SwiftUI
 
-/// Tarjeta del dashboard: qué bloque toca ahora o después, y si caben las tareas.
+/// Sección de agenda de la página Hoy: qué bloque toca ahora o después, y si
+/// caben las tareas. El encabezado lo pone la página (D-036).
 struct TodayAgendaCard: View {
     let viewModel: AgendaViewModel
     let taskMinutes: Int
     let now: Date
-    let onOpenAgenda: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                CardHeader(title: "Agenda", systemImage: "calendar", tint: .lifeAccent)
-                Spacer()
-                Button("Ver", action: onOpenAgenda)
-                    .buttonStyle(.borderless)
-                    .accessibilityIdentifier("dashboard.openAgenda")
-            }
-
             if viewModel.todayBlocks.isEmpty {
                 Text("Organiza tu día en bloques: clases, trabajo, estudio y descanso.")
                     .font(.subheadline)

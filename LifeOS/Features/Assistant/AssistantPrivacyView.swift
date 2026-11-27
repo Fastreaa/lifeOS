@@ -8,10 +8,11 @@ struct AssistantPrivacyView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Se comparte al pedir un resumen o un plan") {
+                Section("Se comparte al pedir un resumen, un plan o al conversar") {
                     Label("Tareas pendientes: título, prioridad y duración", systemImage: "checklist")
                     Label("Bloques de la agenda de hoy y tu horario", systemImage: "calendar")
                     Label("Hábitos de hoy: cuáles tocan y cuáles hiciste", systemImage: "repeat")
+                    Label("En el chat, lo que escribas y los últimos mensajes", systemImage: "bubble.left.and.text.bubble.right")
                 }
 
                 Section {
@@ -28,7 +29,7 @@ struct AssistantPrivacyView: View {
                 }
 
                 Section {
-                    Text("Los datos viajan a una función de tu cuenta de Supabase, que consulta la IA (Claude) y no guarda el contenido. Hay un límite de 20 consultas al día, sumando resúmenes y planes. Las respuestas son sugerencias: pueden equivocarse y no son consejo médico. Nada se añade a tu agenda sin tu confirmación.")
+                    Text("Los datos viajan a una función de tu cuenta de Supabase, que consulta la IA (Claude) y no guarda el contenido. Hay un límite de 50 consultas al día, sumando resúmenes, planes y mensajes del chat. La conversación se guarda solo en este iPhone. Las respuestas son sugerencias: pueden equivocarse y no son consejo médico. Nada se añade a tu agenda sin tu confirmación.")
                         .font(.subheadline)
                         .foregroundStyle(Color.secondary)
                 }

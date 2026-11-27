@@ -11,6 +11,7 @@ struct DashboardView: View {
     let onSelectTab: (AppTab) -> Void
 
     @State private var formMode: TaskFormMode?
+    @State private var isShowingCompleted = false
     @State private var checkInSheet: CheckInSheet?
     @State private var isShowingSettings = false
     @Environment(\.scenePhase) private var scenePhase
@@ -20,6 +21,13 @@ struct DashboardView: View {
             TimelineView(.everyMinute) { context in
                 content(at: context.date)
                     .navigationTitle(title(at: context.date))
+                    // El título se muestra dentro de la página, en serif (D-036).
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .principal) {
+                            Text(verbatim: "")
+                        }
+                    }
             }
             .searchable(text: $viewModel.searchText, prompt: Text("Buscar tareas"))
             .safeAreaInset(edge: .bottom) {
@@ -96,7 +104,7 @@ struct DashboardView: View {
         projects.load()
     }
 
-    // MARK: - Contenido
+    // MARK: - Contenido (página del día, D-036)
 
     @ViewBuilder
     private func content(at date: Date) -> some View {
@@ -105,77 +113,136 @@ struct DashboardView: View {
         } else {
             List {
                 if !viewModel.isSearching {
-                    Section {
-                        TodayTasksCard(summary: viewModel.summary(at: date))
-                    } header: {
-                        Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
-                    }
-                    Section {
-                        TodayAgendaCard(
-                            viewModel: agenda,
-                            taskMinutes: viewModel.summary(at: date).estimatedMinutesDueToday,
-                            now: date
-                        ) {
-                            onSelectTab(.agenda)
-                        }
-                    }
-                    Section {
-                        TodayHabitsCard(viewModel: habits) {
-                            onSelectTab(.habits)
-                        }
-                    }
-                    Section {
-                        TodayWellnessCard(viewModel: wellness) {
-                            checkInSheet = CheckInSheet(
-                                day: wellness.today,
-                                existing: wellness.todayCheckIn,
-                                isToday: true
-                            )
-                        }
-                    }
+                    PageTitle(
+                        title: title(at: date),
+                        subtitle: Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                    )
+                    .pageRow()
+                    DaySummaryView(summary: viewModel.summary(at: date))
+                        .pageRow()
                 }
 
-                if viewModel.isEmpty {
-                    Section("Tareas") {
-                        emptyTasksRow
-                    }
-                } else {
-                    if !viewModel.visiblePendingTasks.isEmpty {
-                        Section("Pendientes") {
-                            ForEach(viewModel.visiblePendingTasks) { task in
-                                row(for: task)
-                            }
-                        }
-                    }
-                    if !viewModel.visibleCompletedTasks.isEmpty {
-                        Section("Completadas") {
-                            ForEach(viewModel.visibleCompletedTasks) { task in
-                                row(for: task)
-                            }
-                        }
-                    }
+                tasksSection
+
+                if !viewModel.isSearching {
+                    agendaSection(at: date)
+                    habitsSection
+                    wellnessSection
                 }
             }
+            .listStyle(.plain)
             .accessibilityIdentifier("dashboard.taskList")
         }
     }
 
-    private var emptyTasksRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "sun.max")
-                .font(.title2)
-                .foregroundStyle(Color.lifeTasks)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Tu día está despejado")
-                    .font(.headline)
-                Text("Cuando quieras, añade una tarea con el botón +.")
-                    .font(.subheadline)
-                    .foregroundStyle(Color.secondary)
+    @ViewBuilder
+    private var tasksSection: some View {
+        PageSectionHeader("Tareas", emoji: "✅") {
+            if !viewModel.pendingTasks.isEmpty {
+                Text("\(viewModel.pendingTasks.count)")
             }
         }
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("dashboard.emptyState")
+        .pageRow()
+
+        if viewModel.isEmpty {
+            emptyTasksRow
+                .pageRow()
+        } else {
+            ForEach(viewModel.visiblePendingTasks) { task in
+                row(for: task)
+                    .pageRow()
+            }
+            if !viewModel.visibleCompletedTasks.isEmpty {
+                DisclosureGroup(isExpanded: completedExpanded) {
+                    ForEach(viewModel.visibleCompletedTasks) { task in
+                        row(for: task)
+                            .pageRow()
+                    }
+                } label: {
+                    Text("Completadas (\(viewModel.visibleCompletedTasks.count))")
+                        .font(.subheadline)
+                        .foregroundStyle(Color.secondary)
+                }
+                .pageRow()
+            }
+        }
+
+        if !viewModel.isSearching {
+            AddRowButton(title: "Nueva tarea") {
+                formMode = .create
+            }
+            .accessibilityIdentifier("dashboard.addTaskInline")
+            .pageRow()
+        }
+    }
+
+    /// Al buscar, las completadas se muestran siempre.
+    private var completedExpanded: Binding<Bool> {
+        Binding(
+            get: { isShowingCompleted || viewModel.isSearching },
+            set: { isShowingCompleted = $0 }
+        )
+    }
+
+    @ViewBuilder
+    private func agendaSection(at date: Date) -> some View {
+        PageSectionHeader("Agenda", emoji: "🗓️") {
+            Button("Ver") { onSelectTab(.agenda) }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("dashboard.openAgenda")
+        }
+        .pageRow()
+        TodayAgendaCard(
+            viewModel: agenda,
+            taskMinutes: viewModel.summary(at: date).estimatedMinutesDueToday,
+            now: date
+        )
+        .pageRow()
+    }
+
+    @ViewBuilder
+    private var habitsSection: some View {
+        PageSectionHeader("Hábitos", emoji: "🔁") {
+            if habits.scheduledTodayCount > 0 {
+                Text("\(habits.completedTodayCount)/\(habits.scheduledTodayCount)")
+                    .monospacedDigit()
+            }
+        }
+        .pageRow()
+        TodayHabitsCard(viewModel: habits) {
+            onSelectTab(.habits)
+        }
+        .pageRow()
+    }
+
+    @ViewBuilder
+    private var wellnessSection: some View {
+        PageSectionHeader("Cómo estás", emoji: "🌿") {
+            if wellness.todayCheckIn != nil {
+                Button("Editar") { openCheckIn() }
+                    .buttonStyle(.borderless)
+            }
+        }
+        .pageRow()
+        TodayWellnessCard(viewModel: wellness) {
+            openCheckIn()
+        }
+        .pageRow()
+    }
+
+    private func openCheckIn() {
+        checkInSheet = CheckInSheet(
+            day: wellness.today,
+            existing: wellness.todayCheckIn,
+            isToday: true
+        )
+    }
+
+    private var emptyTasksRow: some View {
+        Text("Tu día está despejado. Cuando quieras, añade una tarea.")
+            .font(.subheadline)
+            .foregroundStyle(Color.secondary)
+            .accessibilityIdentifier("dashboard.emptyState")
     }
 
     private func row(for task: TaskItem) -> some View {

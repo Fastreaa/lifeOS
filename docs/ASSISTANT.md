@@ -1,4 +1,4 @@
-# Asistente de IA · Configuración (pasos 03.4 y 03.5)
+# Asistente de IA · Configuración (pasos 03.4, 03.5 y 08.2)
 
 El asistente usa una Edge Function de Supabase que llama a la API de Claude.
 La clave de Claude vive **solo** como secreto en Supabase. Decisiones: D-028
@@ -65,6 +65,23 @@ En la tarjeta **Asistente**, **Planificar** abre las propuestas. Cada una
 muestra su horario, la tarea y el motivo. Las que no cumplen las reglas de la
 agenda aparecen con un aviso y no se pueden marcar. **Añadir** crea en la
 agenda de hoy solo los bloques marcados.
+
+## 7. Conversación con Choppa (paso 08.2)
+
+La función atiende una tercera acción, `chat`. Al actualizar a 08.2:
+
+1. Aplica la migración `supabase/migrations/20261127000000_assistant_daily_limit_50.sql`
+   (sube el límite diario de 20 a 50 consultas):
+
+       pbcopy < supabase/migrations/20261127000000_assistant_daily_limit_50.sql
+
+2. Vuelve a desplegar la función con el código nuevo (paso 4).
+
+En el panel de Choppa, **Conversar con Choppa** abre el chat. Cada mensaje
+cuenta como una consulta. Las acciones que propone (crear una tarea, añadir un
+bloque, marcar un hábito o registrar el check-in) aparecen como tarjetas con
+**Aplicar** y **Descartar**. La conversación se guarda solo en el iPhone y se
+borra desde el menú ⋯ del chat.
 
 ## Si algo falla
 

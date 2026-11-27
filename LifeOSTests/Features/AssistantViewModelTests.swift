@@ -1,12 +1,15 @@
 import XCTest
 @testable import LifeOS
 
-/// Asistente falso: devuelve un resumen, un plan o el error indicado, sin red.
+/// Asistente falso: devuelve un resumen, un plan, una respuesta de chat o el
+/// error indicado, sin red.
 nonisolated final class FakeAssistantService: AssistantService {
     let configured: Bool
     var error: AssistantError?
     var plan = AssistantPlan(note: "", proposals: [], remainingToday: 18)
+    var chatReply = ChatReply(text: "¡Claro!", proposals: [], remainingToday: 17)
     private(set) var receivedContexts: [AssistantContext] = []
+    private(set) var receivedTurns: [[ChatTurn]] = []
 
     init(configured: Bool = true, error: AssistantError? = nil) {
         self.configured = configured
@@ -25,6 +28,13 @@ nonisolated final class FakeAssistantService: AssistantService {
         receivedContexts.append(context)
         if let error { throw error }
         return plan
+    }
+
+    @MainActor func chat(turns: [ChatTurn], context: AssistantContext) async throws -> ChatReply {
+        receivedTurns.append(turns)
+        receivedContexts.append(context)
+        if let error { throw error }
+        return chatReply
     }
 }
 

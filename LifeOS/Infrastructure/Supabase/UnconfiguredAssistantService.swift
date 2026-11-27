@@ -14,4 +14,9 @@ nonisolated final class UnconfiguredAssistantService: AssistantService {
     func planDay(for context: AssistantContext) async throws -> AssistantPlan {
         throw AssistantError.notConfigured
     }
+
+    @MainActor
+    func chat(turns: [ChatTurn], context: AssistantContext) async throws -> ChatReply {
+        throw AssistantError.notConfigured
+    }
 }

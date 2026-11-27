@@ -4,6 +4,7 @@ import SwiftUI
 /// recuerda y al tocarlo abre su panel (D-032).
 struct FloatingChoppa: View {
     @Bindable var viewModel: AssistantViewModel
+    let chat: ChatViewModel
 
     @AppStorage(ChoppaSettings.isVisibleKey) private var isVisible = true
     @AppStorage(ChoppaSettings.cornerKey) private var cornerName = SpiritCorner.bottomTrailing.rawValue
@@ -54,7 +55,7 @@ struct FloatingChoppa: View {
         // Si aparece el teclado, Choppa se queda en su sitio.
         .ignoresSafeArea(.keyboard)
         .sheet(isPresented: $isShowingPanel, onDismiss: { viewModel.resetPlan() }) {
-            AssistantPanel(viewModel: viewModel)
+            AssistantPanel(viewModel: viewModel, chat: chat)
         }
     }
 }

@@ -98,4 +98,6 @@ protocol AssistantService {
     var isConfigured: Bool { get }
     func dailySummary(for context: AssistantContext) async throws -> AssistantSummary
     func planDay(for context: AssistantContext) async throws -> AssistantPlan
+    /// Conversación con Choppa: últimos turnos y contexto mínimo (D-035).
+    func chat(turns: [ChatTurn], context: AssistantContext) async throws -> ChatReply
 }

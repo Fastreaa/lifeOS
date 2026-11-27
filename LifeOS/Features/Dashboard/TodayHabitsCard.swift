@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Tarjeta del dashboard con los hábitos que tocan hoy, marcables desde aquí.
+/// Sección de hábitos de la página Hoy: los que tocan hoy, marcables desde aquí.
+/// El encabezado (con el contador) lo pone la página (D-036).
 struct TodayHabitsCard: View {
     let viewModel: HabitsViewModel
     let onOpenHabits: () -> Void
@@ -9,18 +10,6 @@ struct TodayHabitsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                CardHeader(title: "Hábitos de hoy", systemImage: "repeat", tint: .lifeHabits)
-                Spacer()
-                if viewModel.scheduledTodayCount > 0 {
-                    Text("\(viewModel.completedTodayCount)/\(viewModel.scheduledTodayCount)")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.secondary)
-                    ProgressRing(progress: progress, tint: .lifeHabits)
-                        .frame(width: 28, height: 28)
-                }
-            }
-
             if viewModel.isEmpty {
                 Text("Crea un hábito pequeño y márcalo aquí cada día.")
                     .font(.subheadline)
@@ -45,32 +34,25 @@ struct TodayHabitsCard: View {
         .padding(.vertical, 4)
     }
 
-    private var progress: Double {
-        guard viewModel.scheduledTodayCount > 0 else { return 0 }
-        return Double(viewModel.completedTodayCount) / Double(viewModel.scheduledTodayCount)
-    }
-
     private func habitRow(_ item: HabitOverview) -> some View {
         let isDone = item.progress.isCompletedToday
         return HStack(spacing: 12) {
-            Image(systemName: item.habit.symbolName)
-                .foregroundStyle(Color.lifeHabits)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            Text(item.habit.name)
-                .foregroundStyle(isDone ? Color.secondary : Color.primary)
-            Spacer(minLength: 0)
             Button {
                 viewModel.toggleToday(item.habit)
             } label: {
-                Image(systemName: isDone ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(isDone ? Color.lifeHabits : Color.secondary)
-                    .contentTransition(.symbolEffect(.replace))
+                DocumentCheckbox(isChecked: isDone, tint: .lifeHabits)
             }
             // Sin esto, tocar cualquier parte de la fila activaría todos los botones.
             .buttonStyle(.borderless)
             .accessibilityLabel(isDone ? "Desmarcar \(item.habit.name)" : "Marcar \(item.habit.name) como hecho")
+            Image(systemName: item.habit.symbolName)
+                .foregroundStyle(Color.secondary)
+                .frame(width: 22)
+                .accessibilityHidden(true)
+            Text(item.habit.name)
+                .strikethrough(isDone)
+                .foregroundStyle(isDone ? Color.secondary : Color.primary)
+            Spacer(minLength: 0)
         }
     }
 }

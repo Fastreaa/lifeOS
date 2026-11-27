@@ -1,15 +1,16 @@
-// LifeOS · Edge Function "assistant" (pasos 03.4 y 03.5). Ver docs/ASSISTANT.md,
-// D-029 y D-030.
+// LifeOS · Edge Function "assistant" (pasos 03.4, 03.5 y 08.2). Ver
+// docs/ASSISTANT.md, D-029, D-030 y D-035.
 //
 // Acciones:
 //   daily_summary  → { summary, remainingToday }
 //   plan_day       → { note, proposals: [...], remainingToday }
+//   chat           → { reply, actions: [...], remainingToday }
 //
 // 1. Verifica que la petición viene de un usuario con sesión (JWT).
 // 2. Valida y recorta el contexto que envía la app (nunca incluye notas).
 // 3. Descuenta una consulta del límite diario del usuario.
 // 4. Llama a la API de Claude con la clave guardada como secreto del servidor.
-// 5. En plan_day, valida también la respuesta del modelo antes de devolverla.
+// 5. En plan_day y chat, valida también la respuesta del modelo.
 //
 // Privacidad: no se registran en los logs ni los datos del usuario ni la
 // respuesta del modelo; solo códigos de estado.
@@ -17,9 +18,12 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 /** Debe coincidir con daily_limit de consume_assistant_quota(). */
-const DAILY_LIMIT = 20;
+const DAILY_LIMIT = 50;
 const MODEL = Deno.env.get("ANTHROPIC_MODEL") ?? "claude-haiku-5-5";
-const MAX_BODY_BYTES = 20_000;
+const MAX_BODY_BYTES = 40_000;
+const MAX_TURNS = 12;
+const MAX_TURN_CHARS = 1000;
+const MAX_CHAT_ACTIONS = 4;
 const MAX_PROPOSALS = 6;
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 
@@ -84,6 +88,73 @@ const PLAN_TOOL = {
   },
 };
 
+const CHAT_PROMPT = `Eres Choppa, el asistente de LifeOS: un espíritu de luz amable que vive dentro de la app.
+Hablas en español, en segunda persona, con calidez y en pocas frases (máximo 120 palabras).
+
+Conoces LifeOS a fondo:
+- Hoy: saludo, tarjetas de tareas, agenda, hábitos y bienestar; lista de tareas (crear con +, deslizar para
+  completar o borrar, deshacer unos segundos, búsqueda). El engranaje abre Ajustes.
+- Tareas: título, notas, prioridad, fecha límite, duración estimada y proyecto.
+- Agenda: bloques por día (clase, trabajo, estudio, ejercicio, descanso, personal, otro) con hora de inicio y fin;
+  calcula el tiempo libre dentro del horario del usuario y avisa si hay bloques que se cruzan.
+- Proyectos: agrupan tareas (nombre, color, icono) y muestran su progreso.
+- Hábitos: días de la semana, marcar hecho hoy, racha y cumplimiento de 7 días sin penalizar días de descanso.
+- Bienestar: check-in diario de energía, ánimo y estrés (1 a 5), horas de sueño y nota; resumen de 7 días.
+- Ajustes: perfil y horario del día, cuenta y sincronización (tareas, proyectos y perfil), recordatorios y mostrar u
+  ocultar a Choppa.
+- Choppa: se arrastra a cualquier esquina; su panel tiene resumen del día, plan sugerido y esta conversación.
+
+Puedes proponer acciones con el campo actions de la herramienta respond. El usuario verá una tarjeta y decidirá si
+la aplica; tú nunca la aplicas. Por eso di "te dejo una propuesta" y nunca "ya lo hice".
+- create_task: title, y opcionalmente priority ("low", "medium", "high"), estimatedMinutes y dueToday.
+- schedule_block: start y end ("HH:MM"), hoy, dentro del horario (dayStartMinute a dayEndMinute), a partir de
+  nowMinute y sin cruzarse con bloques existentes. Para una tarea usa su ref ("t1"…); si no, usa title.
+  kind: "study", "work", "personal", "exercise" o "rest".
+- complete_habit: habit con el nombre exacto de uno de habits.pending.
+- check_in: energy, mood y stress (1 a 5) y opcionalmente sleepHours, solo con valores que el usuario te dio.
+Propón acciones solo cuando el usuario lo pida o cuando ayuden claramente. Si falta un dato, pregúntalo.
+
+Si el usuario pregunta algo ajeno a LifeOS, responde brevemente si es inofensivo y vuelve con amabilidad a su día.
+${SAFETY}
+Si el usuario expresa una crisis, ideas de hacerse daño o que su vida corre peligro, responde con empatía, no propongas
+acciones y anímalo a contactar ya a una persona de confianza, al 911 o a la Línea de la Vida (800 911 2000, México).`;
+
+const CHAT_TOOL = {
+  name: "respond",
+  description: "Responde al usuario y, si procede, propone acciones para que él las confirme.",
+  input_schema: {
+    type: "object",
+    properties: {
+      reply: { type: "string" },
+      actions: {
+        type: "array",
+        maxItems: MAX_CHAT_ACTIONS,
+        items: {
+          type: "object",
+          properties: {
+            type: { type: "string", enum: ["create_task", "schedule_block", "complete_habit", "check_in"] },
+            title: { type: "string" },
+            priority: { type: "string", enum: ["low", "medium", "high"] },
+            estimatedMinutes: { type: "integer" },
+            dueToday: { type: "boolean" },
+            ref: { type: "string" },
+            start: { type: "string", description: "HH:MM" },
+            end: { type: "string", description: "HH:MM" },
+            kind: { type: "string", enum: ["study", "work", "personal", "exercise", "rest"] },
+            habit: { type: "string" },
+            energy: { type: "integer" },
+            mood: { type: "integer" },
+            stress: { type: "integer" },
+            sleepHours: { type: "number" },
+          },
+          required: ["type"],
+        },
+      },
+    },
+    required: ["reply", "actions"],
+  },
+};
+
 type TaskInfo = {
   ref: string;
   title: string;
@@ -106,6 +177,8 @@ type Context = {
   habits: HabitsInfo;
   wellness?: WellnessInfo;
 };
+type Turn = { role: "user" | "assistant"; content: string };
+type ChatAction = Record<string, string | number | boolean>;
 type Proposal = { type: string; ref?: string; start: string; end: string; kind?: string; reason: string };
 
 class BadRequest extends Error {}
@@ -230,6 +303,93 @@ function sanitizePlan(raw: unknown, refs: Set<string>): { note: string; proposal
   return { note, proposals };
 }
 
+/**
+ * Valida la conversación: solo roles conocidos y textos acotados. Une turnos
+ * seguidos del mismo rol y garantiza que empieza y termina con el usuario.
+ */
+function sanitizeTurns(raw: unknown): Turn[] {
+  const turns: Turn[] = [];
+  for (const item of list(raw, 50).slice(-MAX_TURNS)) {
+    const t = obj(item);
+    if (t.role !== "user" && t.role !== "assistant") throw new BadRequest();
+    const text = str(t.text, MAX_TURN_CHARS);
+    const last = turns[turns.length - 1];
+    if (last && last.role === t.role) {
+      last.content += "\n\n" + text;
+    } else {
+      turns.push({ role: t.role, content: text });
+    }
+  }
+  while (turns.length > 0 && turns[0].role !== "user") turns.shift();
+  if (turns.length === 0 || turns[turns.length - 1].role !== "user") throw new BadRequest();
+  return turns;
+}
+
+function optionalInt(v: unknown, min: number, max: number): number | undefined {
+  return typeof v === "number" && Number.isInteger(v) && v >= min && v <= max ? v : undefined;
+}
+
+/** Filtra la respuesta del chat: descarta acciones mal formadas o imposibles. */
+function sanitizeChat(raw: unknown, context: Context): { reply: string; actions: ChatAction[] } {
+  const o = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
+  const reply = typeof o.reply === "string" ? o.reply.trim().slice(0, 2000) : "";
+  const refs = new Set(context.tasks.map((t) => t.ref));
+  const pending = new Set(context.habits.pending);
+  const items = Array.isArray(o.actions) ? o.actions.slice(0, MAX_CHAT_ACTIONS) : [];
+  const actions: ChatAction[] = [];
+  for (const item of items) {
+    if (typeof item !== "object" || item === null) continue;
+    const a = item as Record<string, unknown>;
+    switch (a.type) {
+      case "create_task": {
+        if (typeof a.title !== "string") continue;
+        const title = a.title.trim();
+        if (title.length === 0 || title.length > 200) continue;
+        const action: ChatAction = { type: "create_task", title };
+        if (typeof a.priority === "string" && ["low", "medium", "high"].includes(a.priority)) action.priority = a.priority;
+        const minutes = optionalInt(a.estimatedMinutes, 5, 1440);
+        if (minutes !== undefined) action.estimatedMinutes = minutes;
+        if (typeof a.dueToday === "boolean") action.dueToday = a.dueToday;
+        actions.push(action);
+        break;
+      }
+      case "schedule_block": {
+        if (typeof a.start !== "string" || !TIME.test(a.start)) continue;
+        if (typeof a.end !== "string" || !TIME.test(a.end)) continue;
+        const action: ChatAction = { type: "schedule_block", start: a.start, end: a.end };
+        if (typeof a.ref === "string" && refs.has(a.ref)) {
+          action.ref = a.ref;
+        } else if (typeof a.title === "string" && a.title.trim().length > 0) {
+          action.title = a.title.trim().slice(0, 60);
+        } else {
+          continue;
+        }
+        if (typeof a.kind === "string" && ["study", "work", "personal", "exercise", "rest"].includes(a.kind)) {
+          action.kind = a.kind;
+        }
+        actions.push(action);
+        break;
+      }
+      case "complete_habit": {
+        if (typeof a.habit !== "string" || !pending.has(a.habit)) continue;
+        actions.push({ type: "complete_habit", habit: a.habit });
+        break;
+      }
+      case "check_in": {
+        const energy = optionalInt(a.energy, 1, 5);
+        const mood = optionalInt(a.mood, 1, 5);
+        const stress = optionalInt(a.stress, 1, 5);
+        if (energy === undefined || mood === undefined || stress === undefined) continue;
+        const action: ChatAction = { type: "check_in", energy, mood, stress };
+        if (typeof a.sleepHours === "number" && a.sleepHours >= 0 && a.sleepHours <= 24) action.sleepHours = a.sleepHours;
+        actions.push(action);
+        break;
+      }
+    }
+  }
+  return { reply, actions };
+}
+
 async function callClaude(apiKey: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
   let upstream: Response;
   try {
@@ -286,11 +446,13 @@ Deno.serve(async (req: Request) => {
   if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return json(413, { error: "too_large" });
   let action: string;
   let context: Context;
+  let turns: Turn[] = [];
   try {
     const body = obj(JSON.parse(text));
-    if (body.action !== "daily_summary" && body.action !== "plan_day") throw new BadRequest();
+    if (body.action !== "daily_summary" && body.action !== "plan_day" && body.action !== "chat") throw new BadRequest();
     action = body.action;
     context = sanitize(body.context);
+    if (action === "chat") turns = sanitizeTurns(body.messages);
   } catch {
     return json(400, { error: "invalid_request" });
   }
@@ -320,6 +482,21 @@ Deno.serve(async (req: Request) => {
         .trim();
       if (!summary) return json(502, { error: "empty_response" });
       return json(200, { summary, remainingToday });
+    }
+
+    if (action === "chat") {
+      const result = await callClaude(apiKey, {
+        max_tokens: 900,
+        system: CHAT_PROMPT + "\n\nDatos de hoy del usuario (JSON):\n" + JSON.stringify(context),
+        tools: [CHAT_TOOL],
+        tool_choice: { type: "tool", name: CHAT_TOOL.name },
+        messages: turns,
+      });
+      const toolUse = contentBlocks(result).find((b) => b.type === "tool_use" && b.name === CHAT_TOOL.name);
+      if (!toolUse) return json(502, { error: "bad_model_output" });
+      const chat = sanitizeChat(toolUse.input, context);
+      if (!chat.reply) return json(502, { error: "empty_response" });
+      return json(200, { reply: chat.reply, actions: chat.actions, remainingToday });
     }
 
     const result = await callClaude(apiKey, {
